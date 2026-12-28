@@ -25,6 +25,12 @@ reserved for changes to the port itself.
   must have exclusive access`. Hosts run in parallel and share two caches that
   were not safe for that. The same fault could start a container with another
   host's `env.tags` values in a deploy that reported success.
+- **Long remote commands** — Kamal no longer hangs, with the deploy lock held if
+  it is deploying, when a remote command runs longer than
+  `sshkit.pool_idle_timeout` (900 seconds by default). A connection now counts as
+  idle only while nothing uses it. An upload through a jump host (`ssh.proxy`)
+  that takes longer than the timeout no longer fails with `An established
+  connection was aborted by the server`.
 
 ## [2.12.3] - 2026-12-28
 
