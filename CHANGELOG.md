@@ -9,6 +9,13 @@ reserved for changes to the port itself.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Local registry** — a deploy no longer stalls on `docker pull` and fails with
+  `timeout awaiting response headers` when `localhost` on the deploying machine
+  resolves to `::1` before `127.0.0.1`. The SSH tunnel now leads to `127.0.0.1`,
+  the address the `kamal-docker-registry` container is published on.
+
 ## [2.12.3] - 2026-12-28
 
 ### Changed
