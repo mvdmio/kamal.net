@@ -9,6 +9,8 @@ reserved for changes to the port itself.
 
 ## [Unreleased]
 
+## [2.12.3] - 2026-12-28
+
 ### Changed
 
 - **Dependencies with known vulnerabilities** — SSH.NET moves from 2025.1.0 to
@@ -17,8 +19,9 @@ reserved for changes to the port itself.
   ([GHSA-q939-rpr3-3284](https://github.com/advisories/GHSA-q939-rpr3-3284),
   [GHSA-mggc-4xg6-vcxf](https://github.com/advisories/GHSA-mggc-4xg6-vcxf),
   [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
-  Kamal.NET does not call the code those three describe. SshNet.Agent moves to
-  2026.0.0, the first version that accepts SSH.NET 2026.
+  Kamal.NET never uses SSH.NET's SCP client, and it reads YAML only from the
+  operator's own config files. SshNet.Agent moves to 2026.0.0, the first
+  version that accepts SSH.NET 2026.
 
 ## [2.12.2] - 2026-11-18
 
@@ -199,7 +202,8 @@ dotnet tool install -g mvdmio.Kamal
   a note.
 - `-h` is `--hosts` (as upstream); use `--help` or `-?` for help.
 
-[Unreleased]: https://github.com/mvdmio/kamal.net/compare/v2.12.2...HEAD
+[Unreleased]: https://github.com/mvdmio/kamal.net/compare/v2.12.3...HEAD
+[2.12.3]: https://github.com/mvdmio/kamal.net/compare/v2.12.2...v2.12.3
 [2.12.2]: https://github.com/mvdmio/kamal.net/compare/v2.12.1...v2.12.2
 [2.12.1]: https://github.com/mvdmio/kamal.net/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/mvdmio/kamal.net/compare/v2.11.3...v2.12.0
