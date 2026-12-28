@@ -20,6 +20,12 @@ reserved for changes to the port itself.
   Kamal.NET does not call the code those three describe. SshNet.Agent moves to
   2026.0.0, the first version that accepts SSH.NET 2026.
 
+### Fixed
+
+- **Custom error pages** — a deploy with `error_pages_path` no longer fails with
+  `Error: unable to load error pages`. The pages were uploaded readable only by
+  the SSH user, so kamal-proxy, which runs as its own user, could not open them.
+
 ## [2.12.2] - 2026-11-18
 
 ### Added
