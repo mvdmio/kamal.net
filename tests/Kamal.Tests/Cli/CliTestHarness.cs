@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using Kamal.Cli;
 using Kamal.Execution;
 using Kamal.Tests.Configuration;
@@ -28,6 +29,14 @@ public sealed class CliTestHarness : IDisposable
         arch: amd64
       """;
 
+   /// <summary>
+   /// A gzip file (<c>gzip -n</c> of "backup 6663\n"), one char per byte. It holds a CRLF, bytes that
+   /// are not UTF-8 and no final newline, so decoding or line handling would change it.
+   /// </summary>
+   public const string GzipFile =
+      "\u001f\u008b\u0008\u0000\u0000\u0000\u0000\u0000\u0000\u0003\u004b\u004a\u004c\u00ce\u002e\u002d" +
+      "\u0050\u0030\u0033\u0033\u0033\u00e6\u0002\u0000\u00b4\u0068\u000d\u000a\u000c\u0000\u0000\u0000";
+
    private readonly StringWriter _output = new();
    private readonly StringWriter _error = new();
    private readonly TextWriter _originalOut;
@@ -36,6 +45,7 @@ public sealed class CliTestHarness : IDisposable
    private readonly IGitRunner _originalGit;
    private readonly string? _originalVersionEnv;
    private readonly ConcurrentQueue<FakeBackend> _hostBackends = new();
+   private readonly Action<byte[]> _originalRawOutput;
 
    public CliTestHarness(string? deployYml = DefaultDeploy, string version = "999")
    {
@@ -48,6 +58,8 @@ public sealed class CliTestHarness : IDisposable
       Console.SetOut(_output);
       _originalError = Console.Error;
       Console.SetError(_error);
+      _originalRawOutput = CliBase.RawOutputHandler;
+      CliBase.RawOutputHandler = bytes => _output.Write(Encoding.Latin1.GetString(bytes));
 
       KamalRuntime.Reset();
 
@@ -93,6 +105,7 @@ public sealed class CliTestHarness : IDisposable
    /// <summary>The host list handed to each local registry port forwarding session, in order.</summary>
    public ConcurrentQueue<List<string>> ForwardedHosts { get; } = new();
 
+   /// <summary>Everything written to stdout; <c>--raw</c> output appears as one char per byte.</summary>
    public string Output => _output.ToString();
 
    public string ErrorOutput => _error.ToString();
@@ -132,6 +145,7 @@ public sealed class CliTestHarness : IDisposable
       Environment.SetEnvironmentVariable("VERSION", _originalVersionEnv);
       Git.Runner = _originalGit;
       SshPortForwarding.ForwarderFactory = null;
+      CliBase.RawOutputHandler = _originalRawOutput;
       CliBase.ExecHandler = null;
       CliBase.AskHandler = null;
       CliBase.SleepHandler = seconds => Task.Delay(TimeSpan.FromSeconds(seconds));

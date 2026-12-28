@@ -128,6 +128,9 @@
 #
 # Example phase markers: `kamal.phase=connect`, `kamal.phase=build`, `kamal.phase=boot`.
 # Scripts can branch on the exit code without grepping logs; annotations can grep markers.
+#
+# Markers and errors go to stdout. With `--raw` on `app`, `accessory` or `server exec` they go
+# to stderr, so stdout holds only the remote command's output.
 
 # Connect-only deploy retry
 #

@@ -32,9 +32,6 @@ public sealed class CliOptions
 
    /// <summary>Seconds between deploy lock polls when <see cref="LockWait"/> is set.</summary>
    public int LockWaitInterval { get; set; } = 15;
-
-   /// <summary>Output raw, unmodified stdout (<c>--raw</c> on exec).</summary>
-   public bool Raw { get; set; }
 }
 
 /// <summary>

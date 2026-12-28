@@ -33,9 +33,17 @@ public static class KamalOutput
 
    public static IKamalLogger Logger { get; set; } = new ConsoleKamalLogger();
 
+   /// <summary>Whether exec runs with <c>--raw</c>: stdout then carries the remote command's output alone.</summary>
+   public static bool Raw { get; set; }
+
+   // DEVIATION: upstream prints errors to stdout with --raw too, which puts them in the piped output.
+   /// <summary>Where Kamal writes its markers, notices and errors: stdout, or stderr while <see cref="Raw"/> is set.</summary>
+   public static TextWriter Status => Raw ? Console.Error : Console.Out;
+
    public static void Reset()
    {
       Verbosity = Verbosity.Info;
+      Raw = false;
       Logger = new ConsoleKamalLogger();
    }
 }

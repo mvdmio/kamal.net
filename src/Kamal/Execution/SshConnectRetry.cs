@@ -1,4 +1,5 @@
 using Kamal.Cli;
+using Kamal.Output;
 using Kamal.Utils;
 
 namespace Kamal.Execution;
@@ -54,7 +55,7 @@ public static class SshConnectRetry
             && FailureClasses.Classify(exception) == FailureClass.Connect)
          {
             var delay = BackoffDelay(attempt);
-            Console.WriteLine(
+            KamalOutput.Status.WriteLine(
                $"SSH connect failure for {host} (attempt {attempt} of {MaxAttempts}); retrying in {RetryHelpers.FormatDelay(delay)}...");
             await DelayAsync(delay, cancellationToken).ConfigureAwait(false);
          }

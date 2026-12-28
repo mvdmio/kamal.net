@@ -46,6 +46,7 @@ public sealed class SshBackend : BackendBase
       string? input,
       IReadOnlyDictionary<string, string>? env,
       Action<string, string> onOutputLine,
+      Stream? rawStdout,
       CancellationToken cancellationToken)
    {
       var connection = await SshConnectionPool.GetAsync(Host, ConnectAsync, cancellationToken).ConfigureAwait(false);
@@ -63,7 +64,7 @@ public sealed class SshBackend : BackendBase
 
       var stdout = new StringBuilder();
       var stderr = new StringBuilder();
-      var stdoutTask = PumpAsync(command.OutputStream, "stdout", stdout, onOutputLine, cancellationToken);
+      var stdoutTask = ReadStdoutAsync(command.OutputStream, stdout, onOutputLine, rawStdout, cancellationToken);
       var stderrTask = PumpAsync(command.ExtendedOutputStream, "stderr", stderr, onOutputLine, cancellationToken);
 
       await executeTask.ConfigureAwait(false);
@@ -320,6 +321,13 @@ public sealed class SshBackend : BackendBase
    }
 
    private static string UnixJoin(string left, string right) => $"{left.TrimEnd('/')}/{right}";
+
+   internal static Task ReadStdoutAsync(Stream stream, StringBuilder buffer, Action<string, string> onOutputLine, Stream? rawStdout, CancellationToken cancellationToken)
+   {
+      return rawStdout is null
+         ? PumpAsync(stream, "stdout", buffer, onOutputLine, cancellationToken)
+         : stream.CopyToAsync(rawStdout, cancellationToken);
+   }
 
    private static async Task PumpAsync(Stream stream, string streamName, StringBuilder buffer, Action<string, string> onOutputLine, CancellationToken cancellationToken)
    {

@@ -11,6 +11,11 @@ reserved for changes to the port itself.
 
 ### Fixed
 
+- **`--raw` on `app`/`accessory`/`server exec`** — stdout now holds only the
+  bytes the remote command wrote, so a piped file or archive arrives intact.
+  Kamal's own lines (`kamal.phase=…`, `kamal.failure_class=…`, SSH retry notices
+  and errors) go to stderr with `--raw`; a script that reads them from stdout
+  must read stderr instead. Exit codes and output without `--raw` are unchanged.
 - **Local registry** — a deploy no longer stalls on `docker pull` and fails with
   `timeout awaiting response headers` when `localhost` on the deploying machine
   resolves to `::1` before `127.0.0.1`. The SSH tunnel now leads to `127.0.0.1`,

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kamal.Output;
 using Kamal.Secrets;
 using Kamal.Secrets.Adapters;
 
@@ -18,7 +19,9 @@ public sealed class SecretsCli : CliBase
 
       if (secretsAdapter.RequiresAccount && string.IsNullOrWhiteSpace(account))
       {
-         Console.WriteLine("No value provided for required options '--account'");
+         // DEVIATION: upstream always prints this to stdout; see KamalOutput.Status. An inline
+         // `$(kamal secrets fetch ...)` reaches it while exec --raw loads the secrets file.
+         KamalOutput.Status.WriteLine("No value provided for required options '--account'");
          return Task.FromResult<string?>(null);
       }
 

@@ -1,4 +1,6 @@
+using System.Text;
 using Kamal.Execution;
+using Kamal.Tests.Cli;
 
 namespace Kamal.Tests.Execution;
 
@@ -17,6 +19,28 @@ public class LocalBackendTests
    public async Task CaptureEchoRoundTrip()
    {
       Assert.Equal("hello", await _backend.Capture(["echo", "hello"]));
+   }
+
+   // Changelog 2.12.0: --raw writes unmodified stdout, for piping.
+   [Fact]
+   public async Task CaptureRawReturnsTheBytesTheCommandWrote()
+   {
+      if (OperatingSystem.IsWindows())
+         return;
+
+      var path = Path.Combine(Path.GetTempPath(), "kamal-local-raw-" + Guid.NewGuid().ToString("N") + ".gz");
+      var bytes = Encoding.Latin1.GetBytes(CliTestHarness.GzipFile);
+
+      try
+      {
+         await File.WriteAllBytesAsync(path, bytes);
+
+         Assert.Equal(bytes, await _backend.CaptureRaw(["cat", path]));
+      }
+      finally
+      {
+         File.Delete(path);
+      }
    }
 
    [Fact]

@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using Kamal.Cli;
 using Kamal.Execution;
+using Kamal.Output;
 using Renci.SshNet.Common;
 
 namespace Kamal.Tests.Execution;
@@ -9,6 +10,7 @@ namespace Kamal.Tests.Execution;
 /// SSH connect retry at session open: connect-class opens are retried (3 attempts, 1s then 2s
 /// backoff), auth fails once, cancellation aborts backoff, final class stays connect.
 /// </summary>
+[Collection("kamal-config")]
 public sealed class SshConnectRetryTests : IDisposable
 {
    private readonly Func<TimeSpan, CancellationToken, Task> _originalDelay;
@@ -60,6 +62,32 @@ public sealed class SshConnectRetryTests : IDisposable
       Assert.Contains("attempt 1 of 3", Output);
       Assert.Contains("attempt 2 of 3", Output);
       Assert.Contains("retrying", Output, StringComparison.OrdinalIgnoreCase);
+   }
+
+   // Changelog 2.12.0: --raw writes unmodified stdout, for piping, so a retry notice must not join it.
+   [Fact]
+   public async Task Connect_RetryNoticeGoesToStderrWithRaw()
+   {
+      var originalError = Console.Error;
+      using var error = new StringWriter();
+      Console.SetError(error);
+      KamalOutput.Raw = true;
+
+      try
+      {
+         var attempts = 0;
+
+         await SshConnectRetry.RunAsync("1.2.3.4", _ =>
+            ++attempts == 1 ? throw ConnectFailure("1.2.3.4", "Connection timed out") : Task.FromResult("ok"));
+      }
+      finally
+      {
+         KamalOutput.Raw = false;
+         Console.SetError(originalError);
+      }
+
+      Assert.Equal("", Output);
+      Assert.Contains("attempt 1 of 3", error.ToString());
    }
 
    [Fact]
