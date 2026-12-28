@@ -260,7 +260,11 @@ public sealed class AppErrorPages
                File.Copy(file, Path.Combine(errorPagesDir, Path.GetFileName(file)));
 
             await _backend.Execute(kamal.App().CreateErrorPagesDirectory()).ConfigureAwait(false);
-            await _backend.Upload(errorPagesDir, kamal.Config.ProxyBoot.ErrorPagesDirectory, mode: "0700", recursive: true).ConfigureAwait(false);
+
+            // DEVIATION: upstream asks for 0700, but its scp library ignores the mode for a directory and
+            // keeps the local permissions. The backends here apply it, and kamal-proxy reads the pages as
+            // a container user that does not own them, so they have to be readable by everyone.
+            await _backend.Upload(errorPagesDir, kamal.Config.ProxyBoot.ErrorPagesDirectory, mode: "0755", recursive: true).ConfigureAwait(false);
          }
       }
       finally

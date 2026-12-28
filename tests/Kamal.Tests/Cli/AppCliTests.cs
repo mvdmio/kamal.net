@@ -52,6 +52,34 @@ public sealed class AppCliTests
    }
 
    [Fact]
+   public async Task BootUploadsErrorPagesThatTheProxyUserCanRead()
+   {
+      using var harness = new CliTestHarness(SingleHostDeploy + "\nerror_pages_path: public\n");
+      Directory.CreateDirectory(Path.Combine(harness.Dir, "public"));
+      await File.WriteAllTextAsync(Path.Combine(harness.Dir, "public", "503.html"), "503 page");
+
+      harness.Responders.Add((host, command) =>
+      {
+         if (command.Contains("name=^app-web-999$") && harness.CommandsOn(host).Any(c => c.Contains("docker run --detach")))
+            return new RunResult(0, "abc12345678\n", "");
+
+         return null;
+      });
+
+      Assert.Equal(0, await harness.Run("app", "boot", "--version", "999"));
+
+      var upload = Assert.Single(harness.Uploads, upload => upload.RemotePath == ".kamal/proxy/apps-config/app/error_pages");
+      Assert.NotNull(upload.Mode);
+
+      // kamal-proxy runs as its own user in the container, never as the owner or group of the upload.
+      const UnixFileMode READABLE_BY_OTHERS = UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+      Assert.Equal(READABLE_BY_OTHERS, UploadMode.Parse(upload.Mode, upload.RemotePath).UnixFileMode & READABLE_BY_OTHERS);
+
+      Assert.Contains(harness.CommandsOn("1.1.1.1"), command =>
+         command.Contains("kamal-proxy deploy app-web") && command.Contains("--error-pages=\"/home/kamal-proxy/.apps-config/app/error_pages/999\""));
+   }
+
+   [Fact]
    public async Task BootRenamesClashingContainer()
    {
       using var harness = new CliTestHarness(SingleHostDeploy);

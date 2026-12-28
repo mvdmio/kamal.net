@@ -35,6 +35,7 @@ public sealed class CliTestHarness : IDisposable
    private readonly string _originalCwd;
    private readonly IGitRunner _originalGit;
    private readonly string? _originalVersionEnv;
+   private readonly ConcurrentQueue<FakeBackend> _hostBackends = new();
 
    public CliTestHarness(string? deployYml = DefaultDeploy, string version = "999")
    {
@@ -50,7 +51,13 @@ public sealed class CliTestHarness : IDisposable
 
       KamalRuntime.Reset();
 
-      Coordinator.BackendFactory = host => new FakeBackend(host, Handle);
+      Coordinator.BackendFactory = host =>
+      {
+         var backend = new FakeBackend(host, Handle);
+         _hostBackends.Enqueue(backend);
+
+         return backend;
+      };
       Coordinator.LocalBackendFactory = () => new FakeBackend("localhost", Handle);
 
       SshPortForwarding.ForwarderFactory = (hosts, _) =>
@@ -76,6 +83,9 @@ public sealed class CliTestHarness : IDisposable
 
    /// <summary>All executed commands, in arrival order, with the host they ran on.</summary>
    public ConcurrentQueue<(string Host, string Command)> Commands { get; } = new();
+
+   /// <summary>The remote path and mode of every upload to a host.</summary>
+   public List<(string RemotePath, string? Mode)> Uploads => _hostBackends.SelectMany(backend => backend.Uploads).Select(upload => (upload.RemotePath, upload.Mode)).ToList();
 
    /// <summary>Scripted responses: the first responder returning non-null wins; default exit 0, no output.</summary>
    public List<Func<string, string, RunResult?>> Responders { get; } = new();
