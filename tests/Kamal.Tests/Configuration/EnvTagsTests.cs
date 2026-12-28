@@ -1,4 +1,5 @@
 using Kamal.Configuration;
+using Kamal.Execution;
 using static Kamal.Tests.Configuration.TestConfig;
 using Cfg = System.Collections.Generic.OrderedDictionary<string, object?>;
 
@@ -116,5 +117,30 @@ public class EnvTagsTests
 
       var config = new KamalConfiguration(deploy);
       Assert.Equal("second", config.Role("web")!.Env("1.1.1.1").Clear["TYPE"]);
+   }
+
+   [Fact]
+   public async Task EachHostGetsItsOwnEnvWhenAllHostsAskAtOnce()
+   {
+      var hosts = Enumerable.Range(1, 200).Select(i => $"host-{i}").ToList();
+      _deploy["servers"] = hosts.Select(host => (object?)new Cfg { [host] = host }).ToList();
+      _deploy["env"] = new Cfg
+      {
+         ["tags"] = new Cfg(hosts.Select(host => KeyValuePair.Create(host, (object?)new Cfg { ["HOST"] = host })))
+      };
+
+      // An unsynchronized cache survives most rounds, so a single round would prove nothing.
+      for (var round = 0; round < 100; round++)
+      {
+         var role = new KamalConfiguration(_deploy).Role("web")!;
+
+         await Coordinator.On(hosts, backend =>
+         {
+            role.Env(backend.Host);
+            return Task.CompletedTask;
+         });
+
+         Assert.All(hosts, host => Assert.Equal(host, role.Env(host).Clear["HOST"]));
+      }
    }
 }

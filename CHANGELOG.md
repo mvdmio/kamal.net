@@ -20,6 +20,11 @@ reserved for changes to the port itself.
   `timeout awaiting response headers` when `localhost` on the deploying machine
   resolves to `::1` before `127.0.0.1`. The SSH tunnel now leads to `127.0.0.1`,
   the address the `kamal-docker-registry` container is published on.
+- **Deploying to several hosts** — a deploy to two or more hosts no longer
+  aborts now and then with `Operations that change non-concurrent collections
+  must have exclusive access`. Hosts run in parallel and share two caches that
+  were not safe for that. The same fault could start a container with another
+  host's `env.tags` values in a deploy that reported success.
 
 ## [2.12.3] - 2026-12-28
 

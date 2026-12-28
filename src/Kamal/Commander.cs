@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Kamal.Configuration;
 using Kamal.Execution;
@@ -25,7 +26,9 @@ public sealed partial class Commander
 
    private int _modifyDepth;
    private BroadcastLogger? _outputLogger;
-   private readonly Dictionary<string, object> _commands = new();
+
+   // Hosts run in parallel and share this commander, so several threads fill the cache at once.
+   private readonly ConcurrentDictionary<string, object> _commands = new();
 
    public Commander()
    {
@@ -352,13 +355,7 @@ public sealed partial class Commander
 
    private T Cached<T>(string key, Func<T> factory) where T : class
    {
-      if (_commands.TryGetValue(key, out var existing))
-         return (T)existing;
-
-      var created = factory();
-      _commands[key] = created;
-
-      return created;
+      return (T)_commands.GetOrAdd(key, _ => factory());
    }
 
    /// <summary>Lazy SSH/output setup once the configuration is created (Ruby's <c>configure_sshkit_with</c>).</summary>
