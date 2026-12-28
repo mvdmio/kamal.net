@@ -49,10 +49,10 @@ public sealed class SshBackend : BackendBase
       Stream? rawStdout,
       CancellationToken cancellationToken)
    {
-      var connection = await SshConnectionPool.GetAsync(Host, ConnectAsync, cancellationToken).ConfigureAwait(false);
+      using var lease = await SshConnectionPool.AcquireAsync(Host, ConnectAsync, cancellationToken).ConfigureAwait(false);
       var fullCommand = env is { Count: > 0 } ? WrapWithEnv(env, commandLine) : commandLine;
 
-      using var command = connection.Client.CreateCommand(fullCommand);
+      using var command = lease.Connection.Client.CreateCommand(fullCommand);
       var executeTask = command.ExecuteAsync(cancellationToken);
 
       if (input is not null)
@@ -70,8 +70,6 @@ public sealed class SshBackend : BackendBase
       await executeTask.ConfigureAwait(false);
       await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
 
-      connection.Touch();
-
       var exitCode = command.ExitStatus ?? (command.ExitSignal is null ? 0 : 1);
 
       return new RunResult(exitCode, stdout.ToString(), stderr.ToString());
@@ -82,7 +80,8 @@ public sealed class SshBackend : BackendBase
       // Parsed before anything is transferred, so a bad mode leaves nothing behind on the host.
       var uploadMode = UploadMode.ParseOptional(mode, remotePath);
 
-      using var sftp = await CreateSftpClientAsync(cancellationToken).ConfigureAwait(false);
+      using var lease = await SshConnectionPool.AcquireAsync(Host, ConnectAsync, cancellationToken).ConfigureAwait(false);
+      using var sftp = await CreateSftpClientAsync(lease.Connection, cancellationToken).ConfigureAwait(false);
 
       if (recursive && Directory.Exists(localPath))
       {
@@ -102,7 +101,8 @@ public sealed class SshBackend : BackendBase
       // Parsed before anything is transferred, so a bad mode leaves nothing behind on the host.
       var uploadMode = UploadMode.ParseOptional(mode, remotePath);
 
-      using var sftp = await CreateSftpClientAsync(cancellationToken).ConfigureAwait(false);
+      using var lease = await SshConnectionPool.AcquireAsync(Host, ConnectAsync, cancellationToken).ConfigureAwait(false);
+      using var sftp = await CreateSftpClientAsync(lease.Connection, cancellationToken).ConfigureAwait(false);
       await UploadStream(sftp, local, remotePath, uploadMode, cancellationToken).ConfigureAwait(false);
    }
 
@@ -272,11 +272,9 @@ public sealed class SshBackend : BackendBase
       return $"( export {exports} ; {commandLine} )";
    }
 
-   private async Task<SftpClient> CreateSftpClientAsync(CancellationToken cancellationToken)
+   private async Task<SftpClient> CreateSftpClientAsync(PooledSshConnection connection, CancellationToken cancellationToken)
    {
       var ssh = ConfiguredSsh;
-      var connection = await SshConnectionPool.GetAsync(Host, ConnectAsync, cancellationToken).ConfigureAwait(false);
-
       var port = TargetPort(ssh);
       var connectionInfo = connection.ForwardedPort is { } forwardedPort
          ? BuildConnectionInfo("127.0.0.1", (int)forwardedPort.BoundPort, ssh)

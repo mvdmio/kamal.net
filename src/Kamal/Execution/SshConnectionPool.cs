@@ -9,7 +9,10 @@ namespace Kamal.Execution;
 /// </summary>
 internal sealed class PooledSshConnection : IDisposable
 {
-   private long _lastUsedTicks = DateTime.UtcNow.Ticks;
+   private readonly Lock _usageLock = new();
+   private int _users;
+   private bool _retired;
+   private DateTime _lastUsedUtc = DateTime.UtcNow;
 
    public PooledSshConnection(SshClient client, SshClient? jumpClient = null, ForwardedPortLocal? forwardedPort = null)
    {
@@ -22,9 +25,42 @@ internal sealed class PooledSshConnection : IDisposable
    public SshClient? JumpClient { get; }
    public ForwardedPortLocal? ForwardedPort { get; }
 
-   public DateTime LastUsedUtc => new(Interlocked.Read(ref _lastUsedTicks), DateTimeKind.Utc);
+   /// <summary>Marks the connection as in use. False once <see cref="TryRetire"/> has claimed it for closing.</summary>
+   public bool TryAcquire()
+   {
+      lock (_usageLock)
+      {
+         if (_retired)
+            return false;
 
-   public void Touch() => Interlocked.Exchange(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
+         _users++;
+
+         return true;
+      }
+   }
+
+   public void Release()
+   {
+      lock (_usageLock)
+      {
+         _users--;
+         _lastUsedUtc = DateTime.UtcNow;
+      }
+   }
+
+   /// <summary>Claims the connection for closing if nothing uses it and its last use ended before <paramref name="cutoffUtc"/>.</summary>
+   public bool TryRetire(DateTime cutoffUtc)
+   {
+      lock (_usageLock)
+      {
+         if (_users > 0 || _lastUsedUtc >= cutoffUtc)
+            return false;
+
+         _retired = true;
+
+         return true;
+      }
+   }
 
    public void Dispose()
    {
@@ -57,8 +93,20 @@ internal sealed class PooledSshConnection : IDisposable
 }
 
 /// <summary>
+/// One use of a pooled connection. Hold it for as long as a command or transfer runs: a leased
+/// connection never counts as idle, and SSH.NET leaves a command waiting forever when its client
+/// is disposed underneath it.
+/// </summary>
+internal sealed class SshConnectionLease(PooledSshConnection connection) : IDisposable
+{
+   public PooledSshConnection Connection { get; } = connection;
+
+   public void Dispose() => Connection.Release();
+}
+
+/// <summary>
 /// Connection reuse keyed by host (SSHKit's <c>Netssh.pool</c>): connections are shared across
-/// commands and evicted after the configured idle timeout (<c>sshkit.pool_idle_timeout</c>).
+/// commands and evicted once unused for the configured idle timeout (<c>sshkit.pool_idle_timeout</c>).
 /// </summary>
 internal static class SshConnectionPool
 {
@@ -66,10 +114,10 @@ internal static class SshConnectionPool
    private static Timer? _cleanupTimer;
    private static readonly Lock CleanupLock = new();
 
-   /// <summary>Idle timeout before a pooled connection is closed; set from <c>config.sshkit.pool_idle_timeout</c>.</summary>
+   /// <summary>How long a pooled connection may go unused before it is closed; set from <c>config.sshkit.pool_idle_timeout</c>.</summary>
    public static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(900);
 
-   public static async Task<PooledSshConnection> GetAsync(string host, Func<string, CancellationToken, Task<PooledSshConnection>> factory, CancellationToken cancellationToken)
+   public static async Task<SshConnectionLease> AcquireAsync(string host, Func<string, CancellationToken, Task<PooledSshConnection>> factory, CancellationToken cancellationToken)
    {
       EnsureCleanupTimer();
 
@@ -95,13 +143,10 @@ internal static class SshConnectionPool
             throw;
          }
 
-         if (connection.Client.IsConnected)
-         {
-            connection.Touch();
-            return connection;
-         }
+         if (connection.Client.IsConnected && connection.TryAcquire())
+            return new SshConnectionLease(connection);
 
-         // Stale connection: drop it and retry with a fresh one.
+         // Dropped, or retired as idle since the lookup: remove it and retry with a fresh one.
          if (Connections.TryRemove(new KeyValuePair<string, Task<PooledSshConnection>>(host, task)))
             connection.Dispose();
 
@@ -130,13 +175,13 @@ internal static class SshConnectionPool
 
       lock (CleanupLock)
       {
-         _cleanupTimer ??= new Timer(_ => EvictIdle(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+         _cleanupTimer ??= new Timer(_ => EvictIdle(DateTime.UtcNow), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
       }
    }
 
-   private static void EvictIdle()
+   internal static void EvictIdle(DateTime nowUtc)
    {
-      var cutoff = DateTime.UtcNow - IdleTimeout;
+      var cutoff = nowUtc - IdleTimeout;
 
       foreach (var (host, task) in Connections.ToArray())
       {
@@ -145,7 +190,7 @@ internal static class SshConnectionPool
 
          var connection = task.Result;
 
-         if (connection.LastUsedUtc < cutoff && Connections.TryRemove(new KeyValuePair<string, Task<PooledSshConnection>>(host, task)))
+         if (connection.TryRetire(cutoff) && Connections.TryRemove(new KeyValuePair<string, Task<PooledSshConnection>>(host, task)))
             connection.Dispose();
       }
    }
