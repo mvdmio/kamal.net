@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Kamal.Configuration.Validation;
 using Kamal.Utils;
 
@@ -7,8 +8,10 @@ namespace Kamal.Configuration;
 public sealed class Role
 {
    private readonly KamalConfiguration _config;
-   private readonly Dictionary<string, Env> _envs = new();
    private readonly bool _runningProxy;
+
+   // Hosts run in parallel and share this role, so several threads fill the cache at once.
+   private readonly ConcurrentDictionary<string, Env> _envs = new();
 
    private Logging? _logging;
    private Proxy? _proxy;
@@ -128,14 +131,9 @@ public sealed class Role
 
    public Env Env(string host)
    {
-      if (_envs.TryGetValue(host, out var env))
-         return env;
-
-      var merged = new[] { _config.Env, SpecializedEnv }
+      return _envs.GetOrAdd(host, _ => new[] { _config.Env, SpecializedEnv }
          .Concat(EnvTags(host).Select(tag => tag.Env))
-         .Aggregate((a, b) => a.Merge(b));
-
-      return _envs[host] = merged;
+         .Aggregate((a, b) => a.Merge(b)));
    }
 
    public List<object> EnvArgs(string host)

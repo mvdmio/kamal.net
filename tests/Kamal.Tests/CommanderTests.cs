@@ -1,6 +1,7 @@
 using Kamal.Configuration;
 using Kamal.Execution;
 using Kamal.Output;
+using Kamal.Tests.Configuration;
 
 namespace Kamal.Tests;
 
@@ -560,4 +561,31 @@ public sealed class CommanderTests : IDisposable
       var file = Assert.Single(Directory.GetFiles(logDir, "*.log"));
       Assert.Contains("# FAILED: ExecuteError: boot failed", await File.ReadAllTextAsync(file));
    }
+
+   [Fact]
+   public async Task CommandsStayUsableWhenAllHostsAskAtOnce()
+   {
+      using var fixtures = new FixtureDir();
+      var configFile = fixtures.Write("deploy.yml", DeployWithRoles);
+
+      // An unsynchronized cache survives most rounds, so a single round would prove nothing.
+      for (var round = 0; round < 500; round++)
+      {
+         var kamal = new Commander();
+         kamal.Configure(configFile: configFile);
+         using var allHostsReady = new Barrier(kamal.Hosts.Count);
+
+         await Coordinator.On(kamal.Hosts, _ =>
+         {
+            allHostsReady.SignalAndWait();
+            AllCommands(kamal);
+            return Task.CompletedTask;
+         });
+
+         Assert.Equal(AllCommands(kamal), AllCommands(kamal));
+      }
+   }
+
+   private static object[] AllCommands(Commander kamal) =>
+      [kamal.Server, kamal.Docker, kamal.Registry, kamal.Builder, kamal.Lock, kamal.Hook, kamal.Prune];
 }
