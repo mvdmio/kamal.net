@@ -17,6 +17,7 @@ public sealed class LocalBackend : BackendBase
       string? input,
       IReadOnlyDictionary<string, string>? env,
       Action<string, string> onOutputLine,
+      Stream? rawStdout,
       CancellationToken cancellationToken)
    {
       var startInfo = new ProcessStartInfo
@@ -54,7 +55,9 @@ public sealed class LocalBackend : BackendBase
 
       var stdout = new StringBuilder();
       var stderr = new StringBuilder();
-      var stdoutTask = PumpAsync(process.StandardOutput, "stdout", stdout, onOutputLine, cancellationToken);
+      var stdoutTask = rawStdout is null
+         ? PumpAsync(process.StandardOutput, "stdout", stdout, onOutputLine, cancellationToken)
+         : process.StandardOutput.BaseStream.CopyToAsync(rawStdout, cancellationToken);
       var stderrTask = PumpAsync(process.StandardError, "stderr", stderr, onOutputLine, cancellationToken);
 
       try

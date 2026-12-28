@@ -38,7 +38,10 @@ public static class KamalCli
 
          var parseResult = root.Parse(args);
 
-         return await parseResult.InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false }).ConfigureAwait(false);
+         // Before the command runs: a config or usage error must not reach stdout with --raw either.
+         KamalOutput.Raw = HasRawOption(parseResult);
+
+         return await parseResult.InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false, Output = KamalOutput.Status }).ConfigureAwait(false);
       }
       catch (Exception e) when (e is ExecuteError or MultipleExecuteError)
       {
@@ -48,6 +51,14 @@ public static class KamalCli
       {
          return ReportFailure(e, causeName: e.GetType().Name);
       }
+   }
+
+   private static bool HasRawOption(System.CommandLine.ParseResult parse)
+   {
+      return parse.CommandResult.Command.Options.FirstOrDefault(option => option.Name == "--raw") is Option<bool> raw
+         && parse.GetResult(raw) is { } result
+         && !result.Errors.Any()
+         && parse.GetValue(raw);
    }
 
    /// <summary>
@@ -66,15 +77,17 @@ public static class KamalCli
       return FailureClasses.ExitCode(failureClass);
    }
 
+   // DEVIATION: upstream always prints errors to stdout; see KamalOutput.Status.
    private static void PrintError(string message)
    {
-      Console.WriteLine(CliBase.Colorize(message, CliBase.Red));
+      KamalOutput.Status.WriteLine(CliBase.Colorize(message, CliBase.Red));
    }
 
+   // DEVIATION: upstream always prints the backtrace to stdout; see KamalOutput.Status.
    private static void PrintBacktraceIfVerbose(Exception e)
    {
       if (Environment.GetEnvironmentVariable("VERBOSE") is not null)
-         Console.WriteLine(e.StackTrace);
+         KamalOutput.Status.WriteLine(e.StackTrace);
    }
 
    // ----- Alias resolution (port of Kamal::Cli::Alias::Command) -------------------------------

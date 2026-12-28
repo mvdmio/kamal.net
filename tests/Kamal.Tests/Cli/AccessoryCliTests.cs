@@ -184,6 +184,34 @@ public sealed class AccessoryCliTests
       Assert.Contains("\"sh\" \"-c\" \"SELECT 1\"", remote);
    }
 
+   // Changelog 2.12.0: --raw writes unmodified stdout, for piping.
+   [Theory]
+   [InlineData("docker run")]
+   [InlineData("docker exec", "--reuse")]
+   public async Task ExecRawWritesOnlyTheCommandsBytesToStdout(string dockerCommand, params string[] options)
+   {
+      using var harness = new CliTestHarness(DeployWithAccessory);
+      harness.RespondTo(dockerCommand, CliTestHarness.GzipFile);
+
+      var exitCode = await harness.Run(["accessory", "exec", "--raw", .. options, "mysql", "cat", "backup.gz"]);
+
+      Assert.Equal(0, exitCode);
+      Assert.Equal(CliTestHarness.GzipFile, harness.Output);
+   }
+
+   // Changelog 2.12.0: --raw writes unmodified stdout, for piping, so the usage help must not join it.
+   [Fact]
+   public async Task ExecRawWithoutANameWritesHelpToStderr()
+   {
+      using var harness = new CliTestHarness(DeployWithAccessory);
+
+      var exitCode = await harness.Run("accessory", "exec", "--raw");
+
+      Assert.Equal(1, exitCode);
+      Assert.Equal("", harness.Output);
+      Assert.Contains("--reuse", harness.ErrorOutput);
+   }
+
    [Fact]
    public async Task ExecMultiWordArgvPreservesBoundariesInNewContainer()
    {

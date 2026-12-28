@@ -18,15 +18,12 @@ public sealed class ServerCli : CliBase
       if (raw && interactive)
          throw new ArgumentException("Raw is not compatible with interactive");
 
-      Options.Raw = raw;
-
       await WithRawOutput(raw, async () =>
       {
          await PreConnectIfRequired().ConfigureAwait(false);
 
          var command = KamalUtils.JoinCommands(cmd);
          var hosts = KAMAL.Hosts;
-         var quiet = Options.Quiet;
 
          if (interactive)
          {
@@ -43,7 +40,7 @@ public sealed class ServerCli : CliBase
             await On(hosts, async backend =>
             {
                await backend.Execute(KAMAL.Auditor().Record($"Executed cmd '{command}' on {backend.Host}"), verbosity: Verbosity.Debug).ConfigureAwait(false);
-               PutsByHost(backend.Host, await backend.CaptureWithInfo([command], strip: !raw).ConfigureAwait(false), quiet: quiet, raw: raw);
+               await CaptureAndPuts(backend, [command]).ConfigureAwait(false);
             }).ConfigureAwait(false);
          }
       }).ConfigureAwait(false);

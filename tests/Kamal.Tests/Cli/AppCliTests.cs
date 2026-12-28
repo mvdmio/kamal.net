@@ -124,18 +124,20 @@ public sealed class AppCliTests
       Assert.Contains("ruby 3.1.0", harness.Output);
    }
 
-   [Fact]
-   public async Task ExecRawWritesStdoutVerbatim()
+   // Changelog 2.12.0: --raw writes unmodified stdout, for piping.
+   [Theory]
+   [InlineData("docker run")]
+   [InlineData("docker exec", "--reuse")]
+   public async Task ExecRawWritesOnlyTheCommandsBytesToStdout(string dockerCommand, params string[] options)
    {
       using var harness = new CliTestHarness(SingleHostDeploy);
-      harness.RespondTo("docker run", "payload");
+      harness.RespondTo("--latest", "999\n");
+      harness.RespondTo(dockerCommand, CliTestHarness.GzipFile);
 
-      var exitCode = await harness.Run("app", "exec", "--raw", "ruby", "-v");
+      var exitCode = await harness.Run(["app", "exec", "--raw", .. options, "cat backup.gz"]);
 
       Assert.Equal(0, exitCode);
-      Assert.Contains("payload", harness.Output);
-      Assert.DoesNotContain("App Host:", harness.Output);
-      Assert.DoesNotContain("Launching command", harness.Output);
+      Assert.Equal(CliTestHarness.GzipFile, harness.Output);
    }
 
    [Fact]
@@ -146,7 +148,7 @@ public sealed class AppCliTests
       var exitCode = await harness.Run("app", "exec", "--raw", "--interactive", "ls");
 
       Assert.Equal(1, exitCode);
-      Assert.Contains("Raw is not compatible with interactive", harness.Output);
+      Assert.Contains("Raw is not compatible with interactive", harness.ErrorOutput);
    }
 
    [Fact]

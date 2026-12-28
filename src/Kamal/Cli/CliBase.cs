@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Kamal.Configuration;
 using Kamal.Execution;
 using Kamal.Output;
@@ -25,6 +26,11 @@ public abstract class CliBase
    /// <summary>Test hook: replaces wall-clock sleep for lock-wait retries.</summary>
    public static Func<int, Task> SleepHandler { get; set; } = seconds => Task.Delay(TimeSpan.FromSeconds(seconds));
 
+   /// <summary>Test hook: replaces the process's stdout for <c>--raw</c> output.</summary>
+   public static Action<byte[]> RawOutputHandler { get; set; } = WriteToStdout;
+
+   private static readonly System.Threading.Lock RawOutputLock = new();
+
    public const string AutomaticDeployLockMessage = "Automatic deploy lock";
 
    protected CliBase(CliContext context)
@@ -44,7 +50,7 @@ public abstract class CliBase
    /// <summary>Port of Thor's <c>say</c> + the Kamal override that mirrors output to the audit log.</summary>
    protected void Say(string message = "", string? color = null)
    {
-      if (!Options.Raw)
+      if (!KamalOutput.Raw)
          Console.WriteLine(Colorize(message, color));
 
       KAMAL.Log(message);
@@ -68,25 +74,50 @@ public abstract class CliBase
 
    private static bool UseColor()
    {
-      return Environment.GetEnvironmentVariable("NO_COLOR") is null && !Console.IsOutputRedirected;
+      var redirected = KamalOutput.Raw ? Console.IsErrorRedirected : Console.IsOutputRedirected;
+
+      return Environment.GetEnvironmentVariable("NO_COLOR") is null && !redirected;
    }
 
    /// <summary>Thor's <c>error</c>: writes to stderr.</summary>
    protected static void ErrorOut(string message) => Console.Error.WriteLine(message);
 
    /// <summary>Port of <c>puts_by_host</c> from sshkit_with_ext.rb.</summary>
-   protected static void PutsByHost(string host, string output, string type = "App", bool quiet = false, bool raw = false)
+   protected static void PutsByHost(string host, string output, string type = "App", bool quiet = false)
    {
-      if (raw)
-      {
-         Console.Out.Write(output);
-         return;
-      }
-
       if (!quiet)
          Console.WriteLine($"{type} Host: {host}");
 
       Console.WriteLine($"{output}\n");
+   }
+
+   /// <summary>Runs an exec command and prints its output: under a host heading, or byte for byte with <c>--raw</c>.</summary>
+   protected async Task CaptureAndPuts(IBackend backend, object?[] command)
+   {
+      if (!KamalOutput.Raw)
+      {
+         PutsByHost(backend.Host, await backend.CaptureWithInfo(command).ConfigureAwait(false), quiet: Options.Quiet);
+         return;
+      }
+
+      var output = await backend.CaptureRaw(command).ConfigureAwait(false);
+
+      // Hosts finish in parallel: the lock keeps each host's output in one piece.
+      lock (RawOutputLock)
+         RawOutputHandler(output);
+   }
+
+   private static void WriteToStdout(byte[] output)
+   {
+      if (OperatingSystem.IsWindows() && !Console.IsOutputRedirected)
+      {
+         // A Windows console would show the bytes in its own code page; Console.Out converts them.
+         Console.Out.Write(Encoding.UTF8.GetString(output));
+         return;
+      }
+
+      using var stdout = Console.OpenStandardOutput();
+      stdout.Write(output);
    }
 
    /// <summary>

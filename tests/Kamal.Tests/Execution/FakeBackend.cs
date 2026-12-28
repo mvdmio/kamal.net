@@ -1,3 +1,4 @@
+using System.Text;
 using Kamal.Execution;
 
 namespace Kamal.Tests.Execution;
@@ -5,6 +6,7 @@ namespace Kamal.Tests.Execution;
 /// <summary>
 /// A scripted <see cref="BackendBase"/> for unit tests: records the command lines it runs and
 /// returns canned <see cref="RunResult"/>s, exercising the shared logging/error logic without SSH.
+/// A raw capture gets the canned stdout as one byte per char (Latin-1), so a test can script any byte.
 /// </summary>
 public sealed class FakeBackend : BackendBase
 {
@@ -32,6 +34,7 @@ public sealed class FakeBackend : BackendBase
       string? input,
       IReadOnlyDictionary<string, string>? env,
       Action<string, string> onOutputLine,
+      Stream? rawStdout,
       CancellationToken cancellationToken)
    {
       lock (_lock)
@@ -42,6 +45,12 @@ public sealed class FakeBackend : BackendBase
       }
 
       var result = _handler(Host, commandLine);
+
+      if (rawStdout is not null)
+      {
+         rawStdout.Write(Encoding.Latin1.GetBytes(result.Stdout));
+         return Task.FromResult(result with { Stdout = "" });
+      }
 
       foreach (var line in result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
          onOutputLine("stdout", line);

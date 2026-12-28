@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Reflection;
 using Kamal.Execution;
+using Kamal.Output;
 using Renci.SshNet.Common;
 
 namespace Kamal.Cli;
@@ -32,8 +33,8 @@ public static class DeployPhase
    /// <summary>Greppable phase marker line, e.g. <c>kamal.phase=build</c>.</summary>
    public static string Marker(string phase) => $"kamal.phase={phase}";
 
-   /// <summary>Writes a greppable phase marker to stdout (always, not gated by verbosity).</summary>
-   public static void Emit(string phase) => Console.WriteLine(Marker(phase));
+   /// <summary>Writes a greppable phase marker to <see cref="KamalOutput.Status"/> (always, not gated by verbosity).</summary>
+   public static void Emit(string phase) => KamalOutput.Status.WriteLine(Marker(phase));
 }
 
 /// <summary>Exit codes, log markers, and exception classification for <see cref="FailureClass"/>.</summary>
@@ -73,8 +74,8 @@ public static class FailureClasses
    /// <summary>Greppable failure-class marker line, e.g. <c>kamal.failure_class=lock</c>.</summary>
    public static string Marker(FailureClass failureClass) => $"kamal.failure_class={Name(failureClass)}";
 
-   /// <summary>Writes a greppable failure-class marker to stdout.</summary>
-   public static void Emit(FailureClass failureClass) => Console.WriteLine(Marker(failureClass));
+   /// <summary>Writes a greppable failure-class marker to <see cref="KamalOutput.Status"/>.</summary>
+   public static void Emit(FailureClass failureClass) => KamalOutput.Status.WriteLine(Marker(failureClass));
 
    /// <summary>
    /// Maps an exception tree to a failure class. Walks inners, <see cref="MultipleExecuteError"/>

@@ -127,8 +127,6 @@ public sealed class AppCli : CliBase
       if (raw && interactive)
          throw new ArgumentException("Raw is not compatible with interactive");
 
-      Options.Raw = raw;
-
       await WithRawOutput(raw, async () =>
       {
       await PreConnectIfRequired().ConfigureAwait(false);
@@ -147,7 +145,6 @@ public sealed class AppCli : CliBase
 
       var command = new object[] { KamalUtils.JoinCommands(cmd) };
       var envArgs = ParseEnvPairs(env);
-      var quiet = Options.Quiet;
 
       if (interactive && reuse)
       {
@@ -186,7 +183,7 @@ public sealed class AppCli : CliBase
             return OnRoles(KAMAL.Roles, KAMAL.AppHosts, async (backend, role) =>
             {
                await backend.Execute(KAMAL.Auditor(new KeyValuePair<string, object?>("role", role.Name)).Record($"Executed cmd '{command[0]}' on app version {version}"), verbosity: Verbosity.Debug).ConfigureAwait(false);
-               PutsByHost(backend.Host, await backend.CaptureWithInfo(KAMAL.App(role: role, host: backend.Host).ExecuteInExistingContainer(command, envArgs), strip: !raw).ConfigureAwait(false), quiet: quiet, raw: raw);
+               await CaptureAndPuts(backend, KAMAL.App(role: role, host: backend.Host).ExecuteInExistingContainer(command, envArgs)).ConfigureAwait(false);
             });
          }).ConfigureAwait(false);
       }
@@ -203,7 +200,7 @@ public sealed class AppCli : CliBase
             await OnRoles(KAMAL.Roles, KAMAL.AppHosts, async (backend, role) =>
             {
                await backend.Execute(KAMAL.Auditor().Record($"Executed cmd '{command[0]}' on app version {version}"), verbosity: Verbosity.Debug).ConfigureAwait(false);
-               PutsByHost(backend.Host, await backend.CaptureWithInfo(KAMAL.App(role: role, host: backend.Host).ExecuteInNewContainer(command, envArgs, detach: detach), strip: !raw).ConfigureAwait(false), quiet: quiet, raw: raw);
+               await CaptureAndPuts(backend, KAMAL.App(role: role, host: backend.Host).ExecuteInNewContainer(command, envArgs, detach: detach)).ConfigureAwait(false);
             }).ConfigureAwait(false);
          }).ConfigureAwait(false);
       }

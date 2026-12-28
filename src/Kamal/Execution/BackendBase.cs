@@ -33,18 +33,24 @@ public abstract class BackendBase : IBackend
       bool raiseOnNonZeroExit = true,
       string? input = null,
       IReadOnlyDictionary<string, string>? env = null,
-      bool strip = true,
       CancellationToken cancellationToken = default)
    {
       var result = await RunLogged(command, verbosity, raiseOnNonZeroExit, input, env, cancellationToken).ConfigureAwait(false);
 
-      // SSHKit's capture strips the output by default; --raw keeps the byte stream intact.
-      return strip ? result.Stdout.Trim() : result.Stdout;
+      return result.Stdout.Trim();
    }
 
-   public Task<string> CaptureWithInfo(object?[] command, bool raiseOnNonZeroExit = true, bool strip = true, CancellationToken cancellationToken = default)
+   public Task<string> CaptureWithInfo(object?[] command, bool raiseOnNonZeroExit = true, CancellationToken cancellationToken = default)
    {
-      return Capture(command, Verbosity.Info, raiseOnNonZeroExit, strip: strip, cancellationToken: cancellationToken);
+      return Capture(command, Verbosity.Info, raiseOnNonZeroExit, cancellationToken: cancellationToken);
+   }
+
+   public async Task<byte[]> CaptureRaw(object?[] command, CancellationToken cancellationToken = default)
+   {
+      using var stdout = new MemoryStream();
+      await RunLogged(command, Verbosity.Info, raiseOnNonZeroExit: true, input: null, env: null, cancellationToken, rawStdout: stdout).ConfigureAwait(false);
+
+      return stdout.ToArray();
    }
 
    public Task<string> CaptureWithDebug(object?[] command, bool raiseOnNonZeroExit = true, CancellationToken cancellationToken = default)
@@ -75,13 +81,16 @@ public abstract class BackendBase : IBackend
 
    /// <summary>
    /// Runs an already-joined command line. <paramref name="onOutputLine"/> receives
-   /// ("stdout"|"stderr", line) as output arrives, for DEBUG logging.
+   /// ("stdout"|"stderr", line) as output arrives, for DEBUG logging. When
+   /// <paramref name="rawStdout"/> is given, stdout is copied to it byte for byte instead: it is
+   /// neither reported as lines nor returned as <see cref="RunResult.Stdout"/>.
    /// </summary>
    protected abstract Task<RunResult> Run(
       string commandLine,
       string? input,
       IReadOnlyDictionary<string, string>? env,
       Action<string, string> onOutputLine,
+      Stream? rawStdout,
       CancellationToken cancellationToken);
 
    private static readonly JsonSerializerOptions PrettyJsonOptions = new() { WriteIndented = true };
@@ -92,7 +101,8 @@ public abstract class BackendBase : IBackend
       bool raiseOnNonZeroExit,
       string? input,
       IReadOnlyDictionary<string, string>? env,
-      CancellationToken cancellationToken)
+      CancellationToken cancellationToken,
+      Stream? rawStdout = null)
    {
       var commandLine = CommandRendering.Unredacted(command);
       var redacted = CommandRendering.Redacted(command);
@@ -105,7 +115,7 @@ public abstract class BackendBase : IBackend
 
       try
       {
-         result = await Run(commandLine, input, env, (stream, line) => logger.CommandData(Host, stream, line), cancellationToken).ConfigureAwait(false);
+         result = await Run(commandLine, input, env, (stream, line) => logger.CommandData(Host, stream, line), rawStdout, cancellationToken).ConfigureAwait(false);
       }
       catch (ExecuteError)
       {

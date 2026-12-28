@@ -213,8 +213,6 @@ public sealed class AccessoryCli : CliBase
       if (raw && interactive)
          throw new ArgumentException("Raw is not compatible with interactive");
 
-      Options.Raw = raw;
-
       await WithRawOutput(raw, async () =>
       {
          await PreConnectIfRequired().ConfigureAwait(false);
@@ -223,7 +221,6 @@ public sealed class AccessoryCli : CliBase
          // Escape each token so JoinTokens/SSH keeps intended argv boundaries.
          var command = cmd.Select(static arg => (object)KamalUtils.EscapeShellValue(arg)).ToArray();
          var cmdLabel = string.Join(" ", cmd);
-         var quiet = Options.Quiet;
 
          await WithAccessory(name, async (accessory, hosts) =>
          {
@@ -244,7 +241,7 @@ public sealed class AccessoryCli : CliBase
                await On(hosts, async backend =>
                {
                   await backend.Execute(KAMAL.Auditor().Record($"Executed cmd '{cmdLabel}' on {name} accessory"), verbosity: Verbosity.Debug).ConfigureAwait(false);
-                  PutsByHost(backend.Host, await backend.CaptureWithInfo(accessory.ExecuteInExistingContainer(command), strip: !raw).ConfigureAwait(false), quiet: quiet, raw: raw);
+                  await CaptureAndPuts(backend, accessory.ExecuteInExistingContainer(command)).ConfigureAwait(false);
                }).ConfigureAwait(false);
             }
             else
@@ -254,7 +251,7 @@ public sealed class AccessoryCli : CliBase
                {
                   await ExecuteRegistryLogin(backend).ConfigureAwait(false);
                   await backend.Execute(KAMAL.Auditor().Record($"Executed cmd '{cmdLabel}' on {name} accessory"), verbosity: Verbosity.Debug).ConfigureAwait(false);
-                  PutsByHost(backend.Host, await backend.CaptureWithInfo(accessory.ExecuteInNewContainer(command), strip: !raw).ConfigureAwait(false), quiet: quiet, raw: raw);
+                  await CaptureAndPuts(backend, accessory.ExecuteInNewContainer(command)).ConfigureAwait(false);
                }).ConfigureAwait(false);
             }
          }).ConfigureAwait(false);

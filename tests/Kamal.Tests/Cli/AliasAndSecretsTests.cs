@@ -1,4 +1,5 @@
 using Kamal.Cli;
+using Kamal.Output;
 
 namespace Kamal.Tests.Cli;
 
@@ -112,5 +113,19 @@ public sealed class SecretsCliTests
       var result = SecretsCli.HandleInline(["secrets", "extract", "PASS", """{"PASS":"secret123"}""", "--inline"]);
 
       Assert.Equal("secret123", result);
+   }
+
+   // Changelog 2.12.0: --raw writes unmodified stdout, for piping. A secrets file with an inline
+   // `$(kamal secrets fetch ...)` reaches this handler while exec --raw loads the config.
+   [Fact]
+   public void InlineFetchWithoutAnAccountWarnsOnStderrWithRaw()
+   {
+      using var harness = new CliTestHarness();
+      KamalOutput.Raw = true;
+
+      SecretsCli.HandleInline(["secrets", "fetch", "--adapter", "1password", "PASS", "--inline"]);
+
+      Assert.Equal("", harness.Output);
+      Assert.Contains("'--account'", harness.ErrorOutput);
    }
 }
