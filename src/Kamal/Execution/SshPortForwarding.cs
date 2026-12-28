@@ -46,7 +46,7 @@ public sealed class SshPortForwarding : IDisposable
             forwarding._resources.Add(client);
             client.Connect();
 
-            var forwardedPort = new ForwardedPortRemote("127.0.0.1", (uint)port, "localhost", (uint)port);
+            var forwardedPort = NewForwardedPort(port);
             client.AddForwardedPort(forwardedPort);
             forwarding._resources.Add(forwardedPort);
             forwardedPort.Start();
@@ -83,6 +83,12 @@ public sealed class SshPortForwarding : IDisposable
 
       _resources.Clear();
    }
+
+   // DEVIATION: upstream forwards to "localhost", and Ruby tries every address that name has. SSH.NET
+   // uses only the first, which can be ::1, and the registry container listens on 127.0.0.1 only
+   // (Commands.Registry.Setup). The pull on the host then stalls until it times out.
+   internal static ForwardedPortRemote NewForwardedPort(int port)
+      => new("127.0.0.1", (uint)port, "127.0.0.1", (uint)port);
 
    private static int TargetPort(Ssh ssh) => Convert.ToInt32(RubyHelpers.RubyToS(ssh.Port));
 
