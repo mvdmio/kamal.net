@@ -9,6 +9,17 @@ reserved for changes to the port itself.
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies with known vulnerabilities** — SSH.NET moves from 2025.1.0 to
+  2026.0.1 and YamlDotNet from 18.0.0 to 18.1.2, so installing the tool no
+  longer brings in versions with a high severity advisory
+  ([GHSA-q939-rpr3-3284](https://github.com/advisories/GHSA-q939-rpr3-3284),
+  [GHSA-mggc-4xg6-vcxf](https://github.com/advisories/GHSA-mggc-4xg6-vcxf),
+  [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
+  Kamal.NET does not call the code those three describe. SshNet.Agent moves to
+  2026.0.0, the first version that accepts SSH.NET 2026.
+
 ## [2.12.2] - 2026-11-18
 
 ### Added
